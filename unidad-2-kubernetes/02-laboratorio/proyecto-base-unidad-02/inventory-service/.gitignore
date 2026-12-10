@@ -45,3 +45,4 @@ nb-configuration.xml
 .certs/
 Dockerfile.txt
 Dockerfile.txt
+/k8s/config-secrets.yaml

@@ -1,0 +1,83 @@
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: inventory-load-gen
+  labels:
+    app: inventory-load-gen
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 240
+
+  containers:
+    - name: load-generator
+      image: busybox:1.37
+
+      env:
+        - name: CONCURRENCY
+          value: "10"
+
+        - name: DURATION_SECONDS
+          value: "180"
+
+      resources:
+        requests:
+          cpu: "100m"
+          memory: "32Mi"
+        limits:
+          cpu: "1000m"
+          memory: "64Mi"
+
+      command: ["sh", "-c"]
+
+      args:
+        - |
+          URL=http://inventory-service/inventory
+
+          echo "Verificando endpoint..."
+          wget -S -T 15 -O - "$URL" || exit 1
+          echo
+
+          echo "Iniciando prueba de carga controlada..."
+          echo "Procesos concurrentes: $CONCURRENCY"
+          echo "Duracion: $DURATION_SECONDS segundos"
+
+          END=$(($(date +%s) + DURATION_SECONDS))
+          PIDS=""
+
+          for i in $(seq 1 "$CONCURRENCY"); do
+            (
+              COUNT=0
+              ERRORS=0
+
+              while [ "$(date +%s)" -lt "$END" ]; do
+                if wget -q -T 15 -O /dev/null "$URL"; then
+                  COUNT=$((COUNT + 1))
+                else
+                  ERRORS=$((ERRORS + 1))
+                  echo "ERROR: fallo en proceso $i" >&2
+                fi
+              done
+
+              echo "Proceso $i: $COUNT peticiones exitosas, $ERRORS errores."
+
+              if [ "$ERRORS" -gt 0 ]; then
+                exit 1
+              fi
+            ) &
+
+            PIDS="$PIDS $!"
+          done
+
+          STATUS=0
+
+          for PID in $PIDS; do
+            wait "$PID" || STATUS=1
+          done
+
+          if [ "$STATUS" -ne 0 ]; then
+            echo "ERROR: peticiones fallidas" >&2
+            exit 1
+          fi
+
+          echo "Carga finalizada sin errores detectados."

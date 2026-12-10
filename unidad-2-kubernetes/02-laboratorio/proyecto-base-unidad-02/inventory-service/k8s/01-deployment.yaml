@@ -1,3 +1,4 @@
+
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -23,28 +24,80 @@ spec:
       containers:
         - name: inventory-service
           image: kevinmoramonje/inventory-service:1.0.0
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
+
           ports:
             - containerPort: 8080
               name: http
+
+          # Configuracion externa
+          env:
+            - name: APP_ENVIRONMENT
+              valueFrom:
+                configMapKeyRef:
+                  name: inventory-config
+                  key: APP_ENVIRONMENT
+
+            - name: INVENTORY_DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: inventory-config
+                  key: INVENTORY_DB_HOST
+
+            - name: LOG_LEVEL
+              valueFrom:
+                configMapKeyRef:
+                  name: inventory-config
+                  key: LOG_LEVEL
+
+            # Credenciales del Secret
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: inventory-secrets
+                  key: DB_PASSWORD
+
+            - name: API_KEY_EXTERNAL
+              valueFrom:
+                secretKeyRef:
+                  name: inventory-secrets
+                  key: API_KEY_EXTERNAL
+
+          # Recursos para el escalamiento automatico
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+
+          # Verificacion del inicio
           startupProbe:
             httpGet:
               path: /health/started
               port: 8080
-            periodSeconds: 5
+            initialDelaySeconds: 5
+            periodSeconds: 3
             timeoutSeconds: 2
-            failureThreshold: 30
+            failureThreshold: 20
+
+          # Verificacion de disponibilidad
           readinessProbe:
             httpGet:
               path: /health/ready
               port: 8080
+            initialDelaySeconds: 5
             periodSeconds: 5
             timeoutSeconds: 2
             failureThreshold: 2
+
+          # Verificacion del funcionamiento
           livenessProbe:
             httpGet:
               path: /health/live
               port: 8080
+            initialDelaySeconds: 10
             periodSeconds: 10
             timeoutSeconds: 2
             failureThreshold: 3
